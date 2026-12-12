@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 
-from . import PERMS, Tally
+from . import PERMS, Tally, WEIGHT
 
 _MAGIC = "XB1"
 
@@ -22,8 +22,9 @@ def build(records, tally=None):
     groups = {}
     for record in records:
         tally.charge(1)
-        groups.setdefault(record["ext"], {}).setdefault(record["site"], [record["id"]])
-        tally.charge(1)
+        groups.setdefault(record["ext"], {}).setdefault(record["site"], []).append(
+            record["id"]
+        )
     return {
         "records": list(records),
         "by_id": {record["id"]: record for record in records},
@@ -42,31 +43,14 @@ def serialize(index, tally=None):
         tally.charge(1)
         rows.append(
             [
-                record["id"],
                 place[record["ext"]],
                 PERMS.index(record["perm"]),
                 record["site"],
                 record["seq"],
-                record["weight"],
             ]
         )
-    packed = [
-        {
-            "id": row[0],
-            "ext": row[1],
-            "perm": row[2],
-            "site": row[3],
-            "seq": row[4],
-            "weight": row[5],
-        }
-        for row in rows
-    ]
-    groups = {
-        name: {site: list(ids) for site, ids in sorted(sites.items())}
-        for name, sites in sorted(index["groups"].items())
-    }
-    payload = {"m": _MAGIC, "x": names, "r": packed, "g": groups}
-    return json.dumps(payload, indent=1, sort_keys=True).encode("utf-8")
+    payload = {"m": _MAGIC, "x": names, "r": rows}
+    return json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
 
 
 def deserialize(data):
@@ -77,20 +61,21 @@ def deserialize(data):
     names = list(payload["x"])
     records = []
     groups = {}
-    for packed in payload["r"]:
-        rid, ext_slot, perm_slot, site, stamp, weight = packed
+    for rid, packed in enumerate(payload["r"]):
+        ext_slot, perm_slot, site, stamp = packed
         ext = names[ext_slot]
+        perm = PERMS[perm_slot]
         records.append(
             {
-                "id": int(rid),
+                "id": rid,
                 "ext": ext,
-                "perm": PERMS[perm_slot],
+                "perm": perm,
                 "site": site,
                 "seq": int(stamp),
-                "weight": int(weight),
+                "weight": WEIGHT[perm],
             }
         )
-        groups.setdefault(ext, {}).setdefault(site, []).append(int(rid))
+        groups.setdefault(ext, {}).setdefault(site, []).append(rid)
     return {
         "records": records,
         "by_id": {record["id"]: record for record in records},

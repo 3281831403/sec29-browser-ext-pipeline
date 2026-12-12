@@ -13,7 +13,7 @@ import json
 def _busiest(index):
     counts = {}
     for record in index["records"]:
-        if record["weight"] < 0:
+        if record["weight"] < 2:
             continue
         key = record["ext"]
         counts[key] = counts.get(key, 0) + 1
@@ -36,10 +36,10 @@ def build(state):
         "accepted": int(stats.get("accepted", 0)),
         "rejected": int(stats.get("rejected", 0)),
         "reject_reasons": dict(sorted(stats.get("reject_reasons", {}).items())),
-        "records": int(stats.get("accepted", 0)),
+        "records": len(index["records"]),
         "sites": _sites(index),
         "requests": int(stats.get("requests", 0)),
-        "elapsed_ms": round(__import__("time").time() % 1000.0, 6),
+        "served": int(stats.get("served", 0)),
         "memo_hits": int(store["hits"]),
         "memo_misses": int(store["misses"]),
         "top_exts": _busiest(index),

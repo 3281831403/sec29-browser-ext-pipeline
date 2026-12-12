@@ -24,11 +24,21 @@ def valid(spec):
     """Return ``(ok, reason)`` for a question."""
     if not isinstance(spec, dict):
         return False, "spec_shape"
-    if "ext" not in spec:
+    if set(spec) != {"ext", "min_weight", "take"}:
         return False, "spec_keys"
-    ext = spec.get("ext")
+    ext = spec["ext"]
     if not isinstance(ext, str) or not _EXT.match(ext):
         return False, "spec_ext"
+    floor = spec["min_weight"]
+    if (
+        not isinstance(floor, int)
+        or isinstance(floor, bool)
+        or not 0 <= floor <= MAX_WEIGHT
+    ):
+        return False, "spec_floor"
+    take = spec["take"]
+    if not isinstance(take, int) or isinstance(take, bool) or not 1 <= take <= MAX_WEIGHT:
+        return False, "spec_take"
     return True, ""
 
 
@@ -38,25 +48,23 @@ def run(index, memo, spec, tally=None):
     ext = spec["ext"]
     floor = spec["min_weight"]
     take = spec["take"]
-    key = (ext, floor, take)
-    ready = memo.take(key)
-    if ready is not None:
-        return ready
-    by_id = index["by_id"]
-    rows = []
-    for site, ids in index["groups"].get(ext, {}).items():
-        tally.charge(1)
-        perms = set()
-        weight = 0
-        for rid in ids:
+    key = (ext, floor)
+    rows = memo.take(key)
+    if rows is None:
+        by_id = index["by_id"]
+        rows = []
+        for site, ids in index["groups"].get(ext, {}).items():
             tally.charge(1)
-            record = by_id[rid]
-            perms.add(record["perm"])
-            weight += record["weight"]
-        if weight < floor:
-            continue
-        rows.append({"site": site, "perms": len(perms), "weight": weight})
-    rows = rows[:take]
-    rows.sort(key=lambda row: (-row["weight"], -row["perms"], row["site"]))
-    memo.hold(key, rows)
-    return rows
+            perms = set()
+            weight = 0
+            for rid in ids:
+                tally.charge(1)
+                record = by_id[rid]
+                perms.add(record["perm"])
+                weight += record["weight"]
+            if weight < floor:
+                continue
+            rows.append({"site": site, "perms": len(perms), "weight": weight})
+        rows.sort(key=lambda row: (-row["weight"], -row["perms"], row["site"]))
+        memo.hold(key, rows)
+    return rows[:take]
